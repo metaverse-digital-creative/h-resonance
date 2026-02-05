@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>能量共振導引系統 (Energy Resonance System) - Master Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Three.js Core & Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js" crossorigin="anonymous"></script>
+    
+    <!-- Post Processing -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js" crossorigin="anonymous"></script>
+    
+    <!-- Tween.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tween.js/18.6.4/tween.umd.js" crossorigin="anonymous"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Cinzel:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            color: #e5e5e5;
+            user-select: none;
+        }
+        
+        :root {
+            --h-orange: #F37021;
+            --h-stone: #a8a29e;
+        }
+
+        #scene-container {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10;
+            background: radial-gradient(circle at center, #1f1f1f 0%, #0a0a0a 100%);
+        }
+        
+        /* Intro Overlay */
+        #intro-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #0a0a0a; z-index: 50;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: opacity 1.5s cubic-bezier(0.25, 1, 0.5, 1); cursor: pointer;
+        }
+        .intro-title {
+            font-family: 'Cinzel', serif; font-size: 3.5rem; letter-spacing: 0.2em; color: var(--h-orange);
+            text-shadow: 0 0 30px rgba(243, 112, 33, 0.4); margin-bottom: 10px;
+        }
+        .intro-sub {
+            font-family: 'Inter', sans-serif; font-size: 0.75rem; letter-spacing: 0.4em; color: var(--h-stone);
+            text-transform: uppercase; border-top: 1px solid rgba(168, 162, 158, 0.3); padding-top: 20px; margin-top: 10px;
+        }
+
+        /* UI Panels */
+        .glass-panel {
+            backdrop-filter: blur(30px); background: rgba(25, 25, 25, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+            transition: all 0.5s ease;
+        }
+        
+        .beta-tag {
+            font-size: 0.5rem; color: var(--h-orange); padding: 2px 8px; border: 1px solid var(--h-orange);
+            border-radius: 2px; margin-left: auto; font-weight: 600; text-transform: uppercase;
+        }
+        
+        /* Navigation */
+        .nav-item {
+            transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1); border-left: 3px solid transparent; padding: 12px 16px;
+        }
+        .nav-item:hover { background: rgba(243, 112, 33, 0.08); padding-left: 20px; }
+        .nav-item.active {
+            background: linear-gradient(90deg, rgba(243, 112, 33, 0.15) 0%, transparent 100%);
+            border-left: 3px solid var(--h-orange); padding-left: 20px;
+        }
+        .nav-item .text-title { color: #d6d3d1; font-family: 'Cinzel', serif; font-size: 0.85rem; }
+        .nav-item.active .text-title { color: var(--h-orange); }
+        
+        /* Holographic Labels & Counters */
+        #labels-container { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 15; pointer-events: none; }
+        #lines-svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 14; pointer-events: none; }
+        
+        .floating-label {
+            position: absolute; font-family: 'Inter', sans-serif; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+            color: #fff; background: rgba(10, 10, 10, 0.9); border-bottom: 2px solid var(--h-orange);
+            padding: 6px 14px; pointer-events: none; transition: opacity 0.3s; white-space: nowrap;
+            opacity: 0; transform: translate(0, -50%); box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+        }
+        .floating-label.visible { opacity: 1; }
+
+        .holo-counter {
+            position: absolute; font-family: 'Cinzel', serif; font-size: 48px; color: var(--h-orange);
+            text-shadow: 0 0 20px rgba(243, 112, 33, 0.8); pointer-events: none; opacity: 0;
+            transform: translate(-50%, -100%); transition: opacity 0.2s, transform 0.1s;
+            font-weight: 700; z-index: 20;
+        }
+        .holo-counter.visible { opacity: 1; animation: countPulse 0.3s ease-out; }
+        
+        @keyframes countPulse { 0% { transform: translate(-50%, -100%) scale(1.5); } 100% { transform: translate(-50%, -100%) scale(1); } }
+
+        /* Pulse Overlay */
+        #pulse-overlay {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 12;
+            background: radial-gradient(circle, transparent 40%, rgba(243, 112, 33, 0) 100%); transition: background 0.1s ease-out;
+        }
+        .pulse-hit { background: radial-gradient(circle, transparent 40%, rgba(243, 112, 33, 0.1) 100%) !important; }
+
+        /* Focus Mode */
+        .fade-out-ui { opacity: 0 !important; pointer-events: none !important; transform: translateY(-10px); }
+        
+        .btn-luxury {
+            background: linear-gradient(135deg, #F37021 0%, #d95e16 100%); color: white;
+            box-shadow: 0 4px 15px rgba(243, 112, 33, 0.3); transition: all 0.3s ease;
+        }
+        .btn-luxury:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(243, 112, 33, 0.5); }
+    </style>
+<style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.pointer-events-auto{pointer-events:auto}.absolute{position:absolute}.relative{position:relative}.inset-0{inset:0px}.-right-20{right:-5rem}.-top-20{top:-5rem}.z-10{z-index:10}.z-20{z-index:20}.mb-2{margin-bottom:0.5rem}.mb-4{margin-bottom:1rem}.mb-8{margin-bottom:2rem}.mt-3{margin-top:0.75rem}.mt-8{margin-top:2rem}.flex{display:flex}.h-0\.5{height:0.125rem}.h-1\.5{height:0.375rem}.h-64{height:16rem}.h-full{height:100%}.max-h-\[50vh\]{max-height:50vh}.w-0{width:0px}.w-1\.5{width:0.375rem}.w-12{width:3rem}.w-64{width:16rem}.w-8{width:2rem}.w-80{width:20rem}.w-full{width:100%}.flex-grow{flex-grow:1}.origin-top-right{transform-origin:top right}.translate-y-12{--tw-translate-y:3rem;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.transform{transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.cursor-pointer{cursor:pointer}.select-none{-webkit-user-select:none;user-select:none}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-start{align-items:flex-start}.items-end{align-items:flex-end}.items-center{align-items:center}.justify-between{justify-content:space-between}.gap-3{gap:0.75rem}.gap-8{gap:2rem}.space-x-3 > :not([hidden]) ~ :not([hidden]){--tw-space-x-reverse:0;margin-right:calc(0.75rem * var(--tw-space-x-reverse));margin-left:calc(0.75rem * calc(1 - var(--tw-space-x-reverse)))}.space-x-4 > :not([hidden]) ~ :not([hidden]){--tw-space-x-reverse:0;margin-right:calc(1rem * var(--tw-space-x-reverse));margin-left:calc(1rem * calc(1 - var(--tw-space-x-reverse)))}.space-y-2 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.5rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.5rem * var(--tw-space-y-reverse))}.overflow-hidden{overflow:hidden}.overflow-y-auto{overflow-y:auto}.rounded-full{border-radius:9999px}.rounded-sm{border-radius:0.125rem}.border{border-width:1px}.border-b{border-bottom-width:1px}.border-l{border-left-width:1px}.border-l-2{border-left-width:2px}.border-\[\#F37021\]{--tw-border-opacity:1;border-color:rgb(243 112 33 / var(--tw-border-opacity, 1))}.border-stone-600{--tw-border-opacity:1;border-color:rgb(87 83 78 / var(--tw-border-opacity, 1))}.border-stone-700{--tw-border-opacity:1;border-color:rgb(68 64 60 / var(--tw-border-opacity, 1))}.border-white\/5{border-color:rgb(255 255 255 / 0.05)}.bg-\[\#1a1a1a\]\/50{background-color:rgb(26 26 26 / 0.5)}.bg-\[\#2a2a2a\]{--tw-bg-opacity:1;background-color:rgb(42 42 42 / var(--tw-bg-opacity, 1))}.bg-\[\#F37021\]{--tw-bg-opacity:1;background-color:rgb(243 112 33 / var(--tw-bg-opacity, 1))}.bg-stone-500{--tw-bg-opacity:1;background-color:rgb(120 113 108 / var(--tw-bg-opacity, 1))}.bg-stone-700{--tw-bg-opacity:1;background-color:rgb(68 64 60 / var(--tw-bg-opacity, 1))}.p-2{padding:0.5rem}.p-5{padding:1.25rem}.p-6{padding:1.5rem}.p-8{padding:2rem}.px-12{padding-left:3rem;padding-right:3rem}.px-5{padding-left:1.25rem;padding-right:1.25rem}.px-6{padding-left:1.5rem;padding-right:1.5rem}.py-2{padding-top:0.5rem;padding-bottom:0.5rem}.py-4{padding-top:1rem;padding-bottom:1rem}.pb-4{padding-bottom:1rem}.pl-4{padding-left:1rem}.text-right{text-align:right}.font-mono{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}.font-serif{font-family:ui-serif, Georgia, Cambria, "Times New Roman", Times, serif}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-\[10px\]{font-size:10px}.text-\[11px\]{font-size:11px}.text-\[12px\]{font-size:12px}.text-\[9px\]{font-size:9px}.font-bold{font-weight:700}.font-light{font-weight:300}.font-medium{font-weight:500}.font-normal{font-weight:400}.uppercase{text-transform:uppercase}.leading-relaxed{line-height:1.625}.tracking-\[0\.1em\]{letter-spacing:0.1em}.tracking-\[0\.25em\]{letter-spacing:0.25em}.tracking-\[0\.2em\]{letter-spacing:0.2em}.tracking-wide{letter-spacing:0.025em}.tracking-widest{letter-spacing:0.1em}.text-\[\#F37021\]{--tw-text-opacity:1;color:rgb(243 112 33 / var(--tw-text-opacity, 1))}.text-stone-300{--tw-text-opacity:1;color:rgb(214 211 209 / var(--tw-text-opacity, 1))}.text-stone-400{--tw-text-opacity:1;color:rgb(168 162 158 / var(--tw-text-opacity, 1))}.text-stone-500{--tw-text-opacity:1;color:rgb(120 113 108 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.opacity-0{opacity:0}.opacity-10{opacity:0.1}.shadow-\[0_0_15px_\#F37021\]{--tw-shadow:0 0 15px #F37021;--tw-shadow-colored:0 0 15px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.blur-\[80px\]{--tw-blur:blur(80px);filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-opacity{transition-property:opacity;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-transform{transition-property:transform;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-colors{transition-property:color, background-color, border-color, fill, stroke, -webkit-text-decoration-color;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, -webkit-text-decoration-color;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.duration-1000{transition-duration:1000ms}.duration-300{transition-duration:300ms}.duration-500{transition-duration:500ms}.ease-out{transition-timing-function:cubic-bezier(0, 0, 0.2, 1)}.hover\:translate-y-1:hover{--tw-translate-y:0.25rem;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.hover\:border-\[\#F37021\]:hover{--tw-border-opacity:1;border-color:rgb(243 112 33 / var(--tw-border-opacity, 1))}.hover\:bg-\[\#333\]:hover{--tw-bg-opacity:1;background-color:rgb(51 51 51 / var(--tw-bg-opacity, 1))}.hover\:tracking-\[0\.35em\]:hover{letter-spacing:0.35em}.hover\:text-white:hover{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.group:hover .group-hover\:bg-\[\#F37021\]{--tw-bg-opacity:1;background-color:rgb(243 112 33 / var(--tw-bg-opacity, 1))}.group:hover .group-hover\:text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.group:hover .group-hover\:text-orange-400{--tw-text-opacity:1;color:rgb(251 146 60 / var(--tw-text-opacity, 1))}@media (min-width: 768px){.md\:w-\[500px\]{width:500px}.md\:flex-row{flex-direction:row}.md\:p-10{padding:2.5rem}}</style></head>
+<body>
+
+    <div id="intro-overlay">
+        <div class="intro-title">H • RESONANCE</div>
+        <div class="intro-sub">Mastery of Energy &amp; Time</div>
+    </div>
+
+    <div id="scene-container"><canvas width="581" height="709" style="display: block; width: 581px; height: 709px;"></canvas></div>
+    <div id="pulse-overlay"></div>
+    <svg id="lines-svg"></svg>
+    <div id="labels-container"><div class="floating-label" id="label-navel">Navel (Core)</div><div class="holo-counter" id="count-navel"></div><div class="floating-label" id="label-armpit_l">L-Axilla</div><div class="holo-counter" id="count-armpit_l"></div><div class="floating-label" id="label-armpit_r">R-Axilla</div><div class="holo-counter" id="count-armpit_r"></div><div class="floating-label" id="label-sole_l">L-Sole</div><div class="holo-counter" id="count-sole_l"></div><div class="floating-label" id="label-arm_outer_l">L-Arm Outer</div><div class="holo-counter" id="count-arm_outer_l"></div><div class="floating-label" id="label-arm_outer_r">R-Arm Outer</div><div class="holo-counter" id="count-arm_outer_r"></div><div class="floating-label" id="label-cheekbone_l">L-Cheekbone</div><div class="holo-counter" id="count-cheekbone_l"></div></div>
+
+    <!-- UI Container -->
+    <div id="ui-layer" class="absolute inset-0 z-20 pointer-events-none flex flex-col justify-between p-6 md:p-10 select-none opacity-0 transition-opacity duration-1000">
+        
+        <!-- Top Section -->
+        <div id="top-ui" class="flex flex-col md:flex-row justify-between items-start pointer-events-auto gap-8 transition-all duration-1000">
+            <div>
+                <h1 class="text-3xl font-normal tracking-[0.1em] text-white font-serif" style="font-family: 'Cinzel', serif;">RESONANCE</h1>
+                <div class="flex items-center mt-3 space-x-3">
+                    <div class="h-0.5 w-12 bg-[#F37021]"></div>
+                    <p class="text-[10px] text-stone-400 tracking-[0.2em] uppercase font-medium">Master Edition V10.0</p>
+                </div>
+                
+                <div class="mt-8 flex flex-wrap gap-3">
+                    <button id="tempo-toggle" class="group flex items-center space-x-3 bg-[#2a2a2a] hover:bg-[#333] border border-stone-700 hover:border-[#F37021] rounded-sm px-5 py-2 transition-all duration-300">
+                        <span class="text-[9px] uppercase tracking-widest text-stone-300 group-hover:text-white" id="tempo-label">12 MIN (NORMAL)</span>
+                    </button>
+
+                    <button id="audio-toggle" class="group flex items-center space-x-3 bg-[#2a2a2a] hover:bg-[#333] border border-stone-700 hover:border-[#F37021] rounded-sm px-5 py-2 transition-all duration-300">
+                        <div class="w-1.5 h-1.5 rounded-full bg-stone-500 group-hover:bg-[#F37021]" id="audio-dot"></div>
+                        <span class="text-[9px] uppercase tracking-widest text-stone-300 group-hover:text-white">AUDIO</span>
+                    </button>
+                </div>
+            </div>
+            
+            <div class="glass-panel rounded-sm w-80 max-h-[50vh] flex flex-col transition-transform duration-500 origin-top-right hover:translate-y-1">
+                <div class="p-5 border-b border-white/5 flex justify-between items-center bg-[#1a1a1a]/50">
+                    <span class="text-[10px] text-[#F37021] uppercase tracking-widest font-bold">Select Ritual</span>
+                </div>
+                <div class="overflow-y-auto p-2 space-y-2 custom-scrollbar" id="treatment-list"><div class="nav-item cursor-pointer flex items-center justify-between group active">
+                    <span class="text-title group-hover:text-orange-400 transition-colors">Sciatic Nerve Tuning</span>
+                    
+                </div><div class="nav-item cursor-pointer flex items-center justify-between group">
+                    <span class="text-title group-hover:text-orange-400 transition-colors">Stomach Adjustment</span>
+                    
+                </div><div class="nav-item cursor-pointer flex items-center justify-between group">
+                    <span class="text-title group-hover:text-orange-400 transition-colors">Cervical Relief</span>
+                    <span class="beta-tag">Beta</span>
+                </div><div class="nav-item cursor-pointer flex items-center justify-between group">
+                    <span class="text-title group-hover:text-orange-400 transition-colors">Lumbar Relief</span>
+                    <span class="beta-tag">Beta</span>
+                </div><div class="nav-item cursor-pointer flex items-center justify-between group">
+                    <span class="text-title group-hover:text-orange-400 transition-colors">Full Back Relief</span>
+                    <span class="beta-tag">Beta</span>
+                </div><div class="nav-item cursor-pointer flex items-center justify-between group">
+                    <span class="text-title group-hover:text-orange-400 transition-colors">Eye Moisture</span>
+                    <span class="beta-tag">Beta</span>
+                </div></div>
+            </div>
+        </div>
+
+        <!-- Bottom Section -->
+        <div class="flex flex-col md:flex-row justify-between items-end pointer-events-auto pb-4 gap-8">
+            
+            <!-- Guide Panel -->
+            <div class="glass-panel rounded-sm p-8 w-full md:w-[500px] transition-all duration-1000 transform translate-y-12 opacity-0 relative overflow-hidden" id="guide-panel" style="opacity: 0; transform: translateY(40px);">
+                <!-- Warm Glow -->
+                <div class="absolute -top-20 -right-20 w-64 h-64 bg-[#F37021] opacity-10 blur-[80px] rounded-full"></div>
+                
+                <div class="relative z-10">
+                    <div class="flex items-center justify-between mb-4">
+                        <span class="text-[#F37021] text-[10px] font-bold tracking-[0.2em]" id="current-step-label">STEP 01</span>
+                        <div class="flex items-center space-x-3 border-l border-stone-600 pl-4">
+                            <!-- Real-time Status -->
+                            <span class="text-[11px] text-white font-mono tracking-widest" id="realtime-status">READY</span>
+                        </div>
+                    </div>
+                    <h2 class="text-3xl font-serif text-white tracking-wide mb-2" id="target-name" style="font-family: 'Cinzel', serif;">Target Zone</h2>
+                    <p class="text-[12px] text-stone-300 mb-8 font-light tracking-wide leading-relaxed border-l-2 border-[#F37021] pl-4" id="instruction-text">Instruction goes here...</p>
+                    
+                    <div class="flex items-center space-x-4">
+                        <div class="relative flex-grow h-0.5 bg-stone-700 rounded-full overflow-hidden">
+                            <div id="tap-progress" class="absolute h-full w-0 bg-[#F37021] shadow-[0_0_15px_#F37021] transition-all duration-300 ease-out"></div>
+                        </div>
+                        <span class="text-[10px] text-stone-400 font-mono w-8 text-right" id="progress-text">0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Buttons -->
+            <div class="flex items-center space-x-4">
+                <button id="btn-reset" class="text-stone-500 hover:text-white px-6 py-4 text-[10px] font-bold tracking-[0.25em] transition-all uppercase hover:tracking-[0.35em]">
+                    Overview
+                </button>
+                <button id="btn-action" class="btn-luxury px-12 py-4 rounded-sm font-bold text-[11px] tracking-[0.2em] uppercase">BEGIN</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const CONFIG = {
+            colors: {
+                bg: 0x1a1a1a,
+                highlight: 0xF37021,
+                aura: 0xffa500,
+                trail: 0xfbbf24,
+                inactiveStone: 0x292524,
+                lineColor: '#F37021'
+            },
+            tempo: {
+                'Normal': { factor: 1.0, label: '12 MIN (NORMAL)' },
+                'Slow': { factor: 1.8, label: '20 MIN (GUIDED)' },
+                'Fast': { factor: 0.5, label: '5 MIN (DEMO)' }
+            }
+        };
+
+        const POSITIONS = {
+            'navel': { pos: [0, 0, 0.25], name: "Navel (Core)", pitch: 261.63 },
+            'armpit_l': { pos: [0.35, 0.4, 0.1], name: "L-Axilla", pitch: 293.66 },
+            'armpit_r': { pos: [-0.35, 0.4, 0.1], name: "R-Axilla", pitch: 293.66 },
+            'sole_l': { pos: [0.2, -1.6, 0.1], name: "L-Sole", pitch: 196.00 }, 
+            'arm_outer_l': { pos: [0.55, 0.2, 0], name: "L-Arm Outer", pitch: 329.63 },
+            'arm_outer_r': { pos: [-0.55, 0.2, 0], name: "R-Arm Outer", pitch: 329.63 },
+            'cheekbone_l': { pos: [0.15, 1.45, 0.2], name: "L-Cheekbone", pitch: 440.00 },
+            'spine_mid': { pos: [0, 0.7, -0.22], name: "Mid-Spine", pitch: 349.23 },
+            'thenar_l': { pos: [0.65, 0.05, 0.05], name: "L-Thenar", pitch: 392.00 },
+            'thenar_r': { pos: [-0.65, 0.05, 0.05], name: "R-Thenar", pitch: 392.00 },
+            'soleus_l': { pos: [0.2, -1.2, -0.1], name: "L-Soleus", pitch: 220.00 },
+            'soleus_r': { pos: [-0.2, -1.2, -0.1], name: "R-Soleus", pitch: 220.00 },
+            'lumbar': { pos: [0, 0.1, -0.25], name: "Lumbar", pitch: 246.94 },
+            'cervical': { pos: [0, 1.35, -0.15], name: "Cervical", pitch: 493.88 },
+            'back_upper': { pos: [0, 1.0, -0.2], name: "Upper Back", pitch: 330 },
+            'scapula_l': { pos: [0.25, 1.1, -0.2], name: "L-Scapula", pitch: 350 },
+            'scapula_r': { pos: [-0.25, 1.1, -0.2], name: "R-Scapula", pitch: 350 },
+            'weizhong_l': { pos: [0.2, -0.9, -0.1], name: "L-Knee Back", pitch: 200 },
+            'weizhong_r': { pos: [-0.2, -0.9, -0.1], name: "R-Knee Back", pitch: 200 },
+            'kidney_l': { pos: [0.2, 0.2, -0.23], name: "L-Kidney", pitch: 280 },
+            'kidney_r': { pos: [-0.2, 0.2, -0.23], name: "R-Kidney", pitch: 280 },
+            'eye_l': { pos: [0.1, 1.55, 0.22], name: "L-Eye", pitch: 523.25 },
+            'eye_r': { pos: [-0.1, 1.55, 0.22], name: "R-Eye", pitch: 523.25 },
+            'liver_reflex_foot': { pos: [0.2, -1.55, 0.1], name: "Liver Reflex", pitch: 180 }
+        };
+
+        const TREATMENTS = [
+            {
+                id: 'sciatic',
+                title: 'Sciatic Nerve Tuning',
+                isBeta: false,
+                stones: ['navel', 'armpit_l', 'armpit_r', 'sole_l', 'arm_outer_l', 'arm_outer_r', 'cheekbone_l'],
+                sequence: [
+                    { target: 'navel', count: 10, action: 'tap', desc: 'Activate Core: 10 Rhythmic Taps' },
+                    { target: 'armpit_l', count: 3, action: 'tap', desc: 'L-Axilla: 3 Taps' },
+                    { target: 'armpit_r', count: 3, action: 'tap', desc: 'R-Axilla: 3 Taps' },
+                    { target: 'sole_l', count: 9, action: 'slide', desc: 'L-Sole: Downward Flow (Cover 50%)' }, 
+                    { target: 'arm_outer_l', count: 3, action: 'tap', desc: 'L-Arm: 3 Taps' },
+                    { target: 'arm_outer_r', count: 3, action: 'tap', desc: 'R-Arm: 3 Taps' },
+                    { target: 'armpit_l', count: 3, action: 'tap', desc: 'Return L-Axilla: 3 Taps' },
+                    { target: 'navel', count: 10, action: 'circle_s', desc: 'Core: Small Circular Motion' },
+                    { target: 'navel', count: 10, action: 'circle_m', desc: 'Core: Medium Circular Motion' },
+                    { target: 'navel', count: 10, action: 'circle_l', desc: 'Core: Large Circular Motion' }
+                ]
+            },
+            {
+                id: 'stomach',
+                title: 'Stomach Adjustment',
+                isBeta: false,
+                stones: ['spine_mid', 'thenar_l', 'thenar_r', 'soleus_l', 'soleus_r', 'lumbar', 'cervical'],
+                sequence: [
+                    { target: 'spine_mid', count: 10, action: 'tap', desc: 'Mid-Spine: 10 Taps' },
+                    { target: 'thenar_l', count: 3, action: 'tap', desc: 'L-Thenar: 3 Taps' },
+                    { target: 'thenar_r', count: 3, action: 'tap', desc: 'R-Thenar: 3 Taps' },
+                    { target: 'soleus_l', count: 3, action: 'tap', desc: 'L-Soleus: 3 Taps' },
+                    { target: 'soleus_r', count: 3, action: 'tap', desc: 'R-Soleus: 3 Taps' },
+                    { target: 'lumbar', count: 3, action: 'tap', desc: 'Lumbar: 3 Taps' },
+                    { target: 'cervical', count: 3, action: 'tap', desc: 'Cervical: 3 Taps' },
+                    { target: 'spine_mid', count: 1, action: 'complex_stomach_set', desc: 'Spine Flow: 10 Taps + 6 Slides (Set 1)' },
+                    { target: 'spine_mid', count: 1, action: 'complex_stomach_set', desc: 'Spine Flow: 10 Taps + 6 Slides (Set 2)' },
+                    { target: 'spine_mid', count: 1, action: 'complex_stomach_set', desc: 'Spine Flow: 10 Taps + 6 Slides (Set 3)' }
+                ]
+            },
+            {
+                id: 'cervical_relief',
+                title: 'Cervical Relief',
+                isBeta: true,
+                stones: ['cervical', 'back_upper', 'scapula_l', 'scapula_r', 'arm_outer_l', 'arm_outer_r'], 
+                sequence: [
+                    { target: 'cervical', count: 15, action: 'tap', desc: 'Cervical: Gentle Release' },
+                    { target: 'back_upper', count: 10, action: 'tap', desc: 'Upper Back: 10 Taps' },
+                    { target: 'scapula_l', count: 5, action: 'tap', desc: 'L-Scapula: 5 Taps' },
+                    { target: 'scapula_r', count: 5, action: 'tap', desc: 'R-Scapula: 5 Taps' },
+                    { target: 'arm_outer_l', count: 5, action: 'slide', desc: 'L-Arm: Downward Flow' },
+                    { target: 'arm_outer_r', count: 5, action: 'slide', desc: 'R-Arm: Downward Flow' },
+                    { target: 'cervical', count: 10, action: 'circle_s', desc: 'Cervical: Circular Seal' }
+                ]
+            },
+            {
+                id: 'lumbar_relief',
+                title: 'Lumbar Relief',
+                isBeta: true,
+                stones: ['lumbar', 'kidney_l', 'kidney_r', 'weizhong_l', 'weizhong_r'],
+                sequence: [
+                    { target: 'lumbar', count: 20, action: 'tap', desc: 'Lumbar: Deep Activation' },
+                    { target: 'kidney_l', count: 10, action: 'tap', desc: 'L-Kidney: 10 Taps' },
+                    { target: 'kidney_r', count: 10, action: 'tap', desc: 'R-Kidney: 10 Taps' },
+                    { target: 'weizhong_l', count: 10, action: 'tap', desc: 'L-Knee Back: 10 Taps' },
+                    { target: 'weizhong_r', count: 10, action: 'tap', desc: 'R-Knee Back: 10 Taps' },
+                    { target: 'lumbar', count: 10, action: 'circle_m', desc: 'Lumbar: Warm Circle' }
+                ]
+            },
+            {
+                id: 'back_relief',
+                title: 'Full Back Relief',
+                isBeta: true,
+                stones: ['cervical', 'spine_mid', 'lumbar', 'scapula_l', 'scapula_r'],
+                sequence: [
+                    { target: 'cervical', count: 5, action: 'tap', desc: 'Cervical: 5 Taps' },
+                    { target: 'spine_mid', count: 10, action: 'tap', desc: 'Mid-Spine: 10 Taps' },
+                    { target: 'lumbar', count: 5, action: 'tap', desc: 'Lumbar: 5 Taps' },
+                    { target: 'scapula_l', count: 5, action: 'tap', desc: 'L-Scapula: 5 Taps' },
+                    { target: 'scapula_r', count: 5, action: 'tap', desc: 'R-Scapula: 5 Taps' },
+                    { target: 'spine_mid', count: 15, action: 'slide_spine', desc: 'Full Spine Flow' }
+                ]
+            },
+            {
+                id: 'eye_moisture',
+                title: 'Eye Moisture',
+                isBeta: true,
+                stones: ['eye_l', 'eye_r', 'cheekbone_l', 'liver_reflex_foot'],
+                sequence: [
+                    { target: 'eye_l', count: 10, action: 'tap_gentle', desc: 'L-Eye: Gentle Taps' },
+                    { target: 'eye_r', count: 10, action: 'tap_gentle', desc: 'R-Eye: Gentle Taps' },
+                    { target: 'cheekbone_l', count: 5, action: 'tap', desc: 'L-Cheekbone: 5 Taps' },
+                    { target: 'liver_reflex_foot', count: 15, action: 'tap', desc: 'Foot Reflex: 15 Taps' },
+                    { target: 'eye_l', count: 5, action: 'circle_s', desc: 'L-Eye: Circle' },
+                    { target: 'eye_r', count: 5, action: 'circle_s', desc: 'R-Eye: Circle' }
+                ]
+            }
+        ];
+
+        let scene, camera, renderer, clock, controls, composer;
+        let humanGroup, stonesGroup, connectionGroup, particlesGroup, ringGroup, meridianGroup;
+        let magneticField; 
+        
+        let activeTreatment = null;
+        let isPlaying = false;
+        let currentStepIndex = 0;
+        let currentTapCount = 0;
+        let lastTapTime = 0;
+        let cameraLocked = false;
+        let currentTempoKey = 'Normal';
+        
+        let subPhase = 0; // 0: Tap, 1: Slide
+        let subCount = 0;
+
+        let audioContext = null;
+        let isAudioEnabled = true;
+
+        const TWEEN = window.TWEEN;
+
+        // --- SOUND MANAGER ---
+        const SoundManager = {
+            init: function() {
+                if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            },
+            resume: function() {
+                if (audioContext && audioContext.state === 'suspended') audioContext.resume();
+            },
+            toggle: function() {
+                if (!audioContext) this.init();
+                isAudioEnabled = !isAudioEnabled;
+                document.getElementById('audio-dot').className = `w-1.5 h-1.5 rounded-full transition-colors ${isAudioEnabled ? 'bg-[#F37021]' : 'bg-stone-500'}`;
+            },
+            playTap: function(freq = 800) {
+                if (!isAudioEnabled || !audioContext) return;
+                const osc = audioContext.createOscillator();
+                const gain = audioContext.createGain();
+                osc.frequency.setValueAtTime(freq, audioContext.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(freq * 0.5, audioContext.currentTime + 0.15);
+                gain.gain.setValueAtTime(0.2, audioContext.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.2);
+                osc.connect(gain); gain.connect(audioContext.destination);
+                osc.start(); osc.stop(audioContext.currentTime + 0.2);
+            },
+            playSlide: function(duration) {
+                if (!isAudioEnabled || !audioContext) return;
+                const osc = audioContext.createOscillator();
+                const gain = audioContext.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(220, audioContext.currentTime);
+                osc.frequency.linearRampToValueAtTime(440, audioContext.currentTime + duration);
+                gain.gain.setValueAtTime(0.0, audioContext.currentTime);
+                gain.gain.linearRampToValueAtTime(0.1, audioContext.currentTime + (duration * 0.2));
+                gain.gain.linearRampToValueAtTime(0.0, audioContext.currentTime + duration);
+                osc.connect(gain); gain.connect(audioContext.destination);
+                osc.start(); osc.stop(audioContext.currentTime + duration);
+            }
+        };
+
+        // --- INIT ---
+        function init() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 0.5, 4.5);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.toneMapping = THREE.ReinhardToneMapping;
+            renderer.toneMappingExposure = 1.1;
+            document.getElementById('scene-container').appendChild(renderer.domElement);
+
+            const renderScene = new THREE.RenderPass(scene, camera);
+            const bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+            bloomPass.threshold = 0.1; bloomPass.strength = 0.9; bloomPass.radius = 0.5;
+            composer = new THREE.EffectComposer(renderer);
+            composer.addPass(renderScene); composer.addPass(bloomPass);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true; controls.dampingFactor = 0.05;
+            controls.enablePan = false; controls.minDistance = 2; controls.maxDistance = 6;
+            controls.autoRotate = true; controls.autoRotateSpeed = 0.4;
+
+            scene.add(new THREE.AmbientLight(0x222222, 1));
+            const spotLight = new THREE.SpotLight(0xffb74d, 3);
+            spotLight.position.set(-5, 5, 5); scene.add(spotLight);
+            const fillLight = new THREE.PointLight(0xffcc80, 0.8, 10);
+            fillLight.position.set(5, 0, 5); scene.add(fillLight);
+
+            createGroups();
+            createHumanModel();
+
+            window.addEventListener('resize', onWindowResize, false);
+            document.getElementById('intro-overlay').addEventListener('click', startExperience);
+            document.getElementById('btn-action').addEventListener('click', togglePlay);
+            document.getElementById('btn-reset').addEventListener('click', resetView);
+            document.getElementById('audio-toggle').addEventListener('click', () => SoundManager.toggle());
+            document.getElementById('tempo-toggle').addEventListener('click', toggleTempo);
+            controls.addEventListener('start', () => { controls.autoRotate = false; });
+
+            initUI();
+            clock = new THREE.Clock();
+            animate();
+            selectTreatment('sciatic');
+        }
+
+        function createGroups() {
+            humanGroup = new THREE.Group();
+            stonesGroup = new THREE.Group();
+            connectionGroup = new THREE.Group();
+            particlesGroup = new THREE.Group();
+            ringGroup = new THREE.Group(); 
+            meridianGroup = new THREE.Group();
+            scene.add(humanGroup, stonesGroup, connectionGroup, particlesGroup, ringGroup, meridianGroup);
+        }
+
+        function createHumanModel() {
+            const material = new THREE.MeshPhysicalMaterial({
+                color: 0x1c1917, roughness: 0.6, metalness: 0.2, clearcoat: 0.1,
+                transparent: true, opacity: 0.9
+            });
+            const wireMat = new THREE.MeshBasicMaterial({ 
+                color: 0x57534e, transparent: true, opacity: 0.1, 
+                wireframe: true, blending: THREE.AdditiveBlending 
+            });
+            const fieldMat = new THREE.MeshBasicMaterial({
+                color: CONFIG.colors.aura, transparent: true, opacity: 0.0,
+                wireframe: true, blending: THREE.AdditiveBlending, side: THREE.BackSide
+            });
+
+            const addPart = (geo, y) => {
+                const m = new THREE.Mesh(geo, material); m.position.y = y;
+                const w = new THREE.Mesh(geo, wireMat); w.position.y = y;
+                humanGroup.add(m, w);
+                const f = new THREE.Mesh(geo, fieldMat); f.position.y = y; f.scale.set(1.05, 1.05, 1.05);
+                if(!magneticField) magneticField = new THREE.Group();
+                magneticField.add(f);
+            };
+
+            addPart(new THREE.SphereGeometry(0.25, 32, 32), 1.6);
+            addPart(new THREE.CylinderGeometry(0.13, 0.2, 1.2, 32), 0.8);
+            humanGroup.add(magneticField);
+
+            const createLimb = (x, y, rotZ) => {
+                const geo = new THREE.CylinderGeometry(0.06, 0.04, 1.0, 16);
+                const m = new THREE.Mesh(geo, material); m.position.set(x, y, 0); m.rotation.z = rotZ;
+                const f = new THREE.Mesh(geo, fieldMat); f.position.set(x,y,0); f.rotation.z = rotZ; f.scale.set(1.1, 1.02, 1.1);
+                magneticField.add(f);
+                humanGroup.add(m);
+            };
+            createLimb(0.55, 0.9, -0.2); createLimb(-0.55, 0.9, 0.2);
+            createLimb(0.2, -0.6, 0);    createLimb(-0.2, -0.6, 0);
+        }
+
+        // --- UX LOGIC ---
+        function startExperience() {
+            const overlay = document.getElementById('intro-overlay');
+            const ui = document.getElementById('ui-layer');
+            overlay.style.opacity = '0';
+            setTimeout(() => overlay.style.display = 'none', 1500);
+            ui.style.opacity = '1';
+            ui.style.pointerEvents = 'auto'; 
+            SoundManager.init(); SoundManager.resume();
+            new TWEEN.Tween(camera.position).to({ z: 3.5 }, 2000).easing(TWEEN.Easing.Cubic.Out).start();
+        }
+
+        function initUI() {
+            const list = document.getElementById('treatment-list');
+            list.innerHTML = ''; 
+            TREATMENTS.forEach(t => {
+                const div = document.createElement('div');
+                div.className = 'nav-item cursor-pointer flex items-center justify-between group';
+                div.innerHTML = `
+                    <span class="text-title group-hover:text-orange-400 transition-colors">${t.title}</span>
+                    ${t.isBeta ? '<span class="beta-tag">Beta</span>' : ''}
+                `;
+                div.onclick = () => {
+                    document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+                    div.classList.add('active');
+                    selectTreatment(t.id);
+                };
+                list.appendChild(div);
+            });
+            list.children[0].classList.add('active');
+        }
+
+        function toggleTempo() {
+            if (currentTempoKey === 'Normal') currentTempoKey = 'Slow';
+            else if (currentTempoKey === 'Slow') currentTempoKey = 'Fast';
+            else currentTempoKey = 'Normal';
+            document.getElementById('tempo-label').innerText = CONFIG.tempo[currentTempoKey].label;
+        }
+
+        function selectTreatment(id) {
+            isPlaying = false;
+            currentStepIndex = 0; currentTapCount = 0;
+            subPhase = 0; subCount = 0;
+            cameraLocked = false;
+            
+            document.getElementById('btn-action').textContent = "BEGIN";
+            document.getElementById('guide-panel').style.opacity = '0';
+            document.getElementById('guide-panel').style.transform = 'translateY(40px)';
+            document.getElementById('top-ui').classList.remove('fade-out-ui');
+
+            stonesGroup.clear(); connectionGroup.clear(); particlesGroup.clear(); ringGroup.clear(); meridianGroup.clear();
+            document.getElementById('labels-container').innerHTML = '';
+            document.getElementById('lines-svg').innerHTML = '';
+
+            activeTreatment = TREATMENTS.find(t => t.id === id);
+            
+            setTimeout(() => {
+                activeTreatment.stones.forEach((key, i) => {
+                    const d = POSITIONS[key];
+                    if (d) {
+                        createStone(d.pos, key, i * 80);
+                        createLabel(d.pos, d.name, key);
+                        createHoloCounter(d.pos, key); // Create hidden counter
+                    }
+                });
+                createConnections(activeTreatment.stones);
+            }, 300);
+            resetView();
+        }
+
+        function createStone(pos, id, delay) {
+            // Obsidian Look: High gloss, dark
+            const geo = new THREE.IcosahedronGeometry(0.045, 3);
+            const mat = new THREE.MeshPhysicalMaterial({
+                color: 0x050505, emissive: CONFIG.colors.highlight, emissiveIntensity: 0.8,
+                roughness: 0.05, metalness: 0.1, clearcoat: 1.0, transmission: 0.1,
+                depthTest: false
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(pos[0]*3, pos[1]*2, pos[2]*4);
+            mesh.userData = { id, basePos: pos };
+            mesh.renderOrder = 2; // Always on top
+            stonesGroup.add(mesh);
+            new TWEEN.Tween(mesh.position).to({ x: pos[0], y: pos[1], z: pos[2] }, 1000).delay(delay).easing(TWEEN.Easing.Quartic.Out).start();
+        }
+
+        function createLabel(pos, text, id) {
+            const div = document.createElement('div');
+            div.className = 'floating-label'; div.textContent = text; div.id = `label-${id}`;
+            document.getElementById('labels-container').appendChild(div);
+        }
+
+        function createHoloCounter(pos, id) {
+            const div = document.createElement('div');
+            div.className = 'holo-counter'; div.textContent = ""; div.id = `count-${id}`;
+            document.getElementById('labels-container').appendChild(div);
+        }
+
+        function createConnections(stones) {
+            const points = [];
+            stones.forEach(key => {
+                const d = POSITIONS[key];
+                if(d) points.push(new THREE.Vector3(...d.pos));
+            });
+            if(points.length < 2) return;
+            const curve = new THREE.CatmullRomCurve3(points, true);
+            const geo = new THREE.TubeGeometry(curve, 64, 0.002, 8, true);
+            const mat = new THREE.MeshBasicMaterial({ color: CONFIG.colors.highlight, transparent: true, opacity: 0, blending: THREE.AdditiveBlending });
+            const mesh = new THREE.Mesh(geo, mat);
+            connectionGroup.add(mesh);
+        }
+
+        function createMeridianPath(startPos, endPos) {
+            const path = new THREE.LineCurve3(startPos, endPos);
+            const geo = new THREE.TubeGeometry(path, 20, 0.005, 8, false);
+            const mat = new THREE.MeshBasicMaterial({ 
+                color: CONFIG.colors.trail, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            meridianGroup.add(mesh);
+            new TWEEN.Tween(mat).to({opacity: 0.6}, 500).start();
+            setTimeout(() => {
+                new TWEEN.Tween(mat).to({opacity: 0}, 500).onComplete(() => meridianGroup.remove(mesh)).start();
+            }, 2000);
+        }
+
+        // --- PLAYBACK ---
+        function togglePlay() {
+            isPlaying = !isPlaying;
+            const btn = document.getElementById('btn-action');
+            const topUi = document.getElementById('top-ui');
+            
+            if (isPlaying) {
+                btn.textContent = "PAUSE";
+                topUi.classList.add('fade-out-ui');
+                document.getElementById('guide-panel').style.opacity = '1';
+                document.getElementById('guide-panel').style.transform = 'translateY(0)';
+                if(connectionGroup.children[0]) new TWEEN.Tween(connectionGroup.children[0].material).to({ opacity: 0.3 }, 1000).start();
+                cameraLocked = true; controls.autoRotate = false;
+                processStep();
+            } else {
+                btn.textContent = "RESUME"; cameraLocked = false;
+                topUi.classList.remove('fade-out-ui');
+            }
+        }
+
+        function processStep() {
+            if (!isPlaying) return;
+
+            const step = activeTreatment.sequence[currentStepIndex];
+            const tempoFactor = CONFIG.tempo[currentTempoKey].factor;
+            const now = clock.getElapsedTime();
+            
+            if (step.action === 'complex_stomach_set') {
+                processComplexStomach(step, now, tempoFactor);
+                return;
+            }
+
+            // Standard Step
+            let displayCount = currentTapCount + 1;
+            let displayTotal = step.count;
+            
+            updateUI(step, currentTapCount, step.count, step.action.includes('slide') ? "FLOW" : "TAP");
+            focusStone(step.target);
+            
+            let baseInterval = 0.8;
+            if (step.action.includes('slide')) baseInterval = 1.2;
+            if (step.action === 'tap_gentle') baseInterval = 1.0;
+            const interval = baseInterval * tempoFactor;
+
+            updateBreathingGuide(step.target, interval);
+
+            if (now - lastTapTime > interval) {
+                currentTapCount++;
+                performAction(step.target, step.action, interval, currentTapCount); // Pass count
+                lastTapTime = now;
+                pulseOverlay();
+
+                if (currentTapCount >= step.count) {
+                    performWholeBodyResonance();
+                    setTimeout(nextStep, interval * 1000);
+                }
+            } else {
+                requestAnimationFrame(processStep);
+            }
+        }
+
+        function processComplexStomach(step, now, tempoFactor) {
+            let totalSubSteps = 10 + 6;
+            let currentTotal = (subPhase === 0 ? subCount : 10 + subCount);
+            
+            let phaseLabel = subPhase === 0 ? "TAP (1/2)" : "FLOW (2/2)";
+            updateUI(step, currentTotal, totalSubSteps, phaseLabel);
+            focusStone(step.target);
+
+            let interval = (subPhase === 0 ? 0.6 : 1.2) * tempoFactor; 
+            updateBreathingGuide(step.target, interval);
+
+            if (now - lastTapTime > interval) {
+                if (subPhase === 0) {
+                    subCount++;
+                    performAction(step.target, 'tap', interval, subCount);
+                    if (subCount >= 10) { subPhase = 1; subCount = 0; }
+                } else {
+                    if(subCount === 0) {
+                         const cPos = POSITIONS['cervical'].pos; const lPos = POSITIONS['lumbar'].pos;
+                         createMeridianPath(new THREE.Vector3(...cPos), new THREE.Vector3(...lPos));
+                    }
+                    subCount++;
+                    performAction(step.target, 'slide_spine', interval, subCount);
+                    if (subCount >= 6) {
+                        performWholeBodyResonance();
+                        setTimeout(nextStep, interval * 1000);
+                        return; 
+                    }
+                }
+                lastTapTime = now;
+                pulseOverlay();
+            }
+            requestAnimationFrame(processStep);
+        }
+
+        function updateUI(step, curr, total, type) {
+            document.getElementById('current-step-label').innerText = `STEP ${currentStepIndex + 1}`;
+            document.getElementById('target-name').innerText = POSITIONS[step.target].name;
+            document.getElementById('instruction-text').innerText = step.desc;
+            document.getElementById('realtime-status').innerText = `${type}  ${Math.min(curr+1, total)} / ${total}`;
+            const pct = (curr / total) * 100;
+            document.getElementById('tap-progress').style.width = `${pct}%`;
+            document.getElementById('progress-text').innerText = `${Math.round(pct)}%`;
+        }
+
+        function nextStep() {
+            if (!isPlaying) return;
+            currentTapCount = 0;
+            currentStepIndex++;
+            subPhase = 0; subCount = 0; 
+            
+            // Clear Counters
+            document.querySelectorAll('.holo-counter').forEach(el => { el.style.opacity = 0; });
+
+            if (currentStepIndex >= activeTreatment.sequence.length) {
+                isPlaying = false;
+                document.getElementById('btn-action').textContent = "COMPLETE";
+                document.getElementById('target-name').innerText = "Session Complete";
+                document.getElementById('top-ui').classList.remove('fade-out-ui');
+                resetView();
+                setTimeout(() => {
+                   document.getElementById('guide-panel').style.opacity = '0';
+                   document.getElementById('guide-panel').style.transform = 'translateY(40px)';
+                }, 4000);
+                return;
+            }
+            processStep();
+        }
+
+        // --- FX ---
+        function performWholeBodyResonance() {
+            if(magneticField) {
+                magneticField.children.forEach(child => {
+                    new TWEEN.Tween(child.material).to({ opacity: 0.4 }, 300).yoyo(true).repeat(1).start();
+                    new TWEEN.Tween(child.scale).to({x: 1.2, y: 1.2, z: 1.2}, 600).yoyo(true).repeat(1).easing(TWEEN.Easing.Cubic.Out).start();
+                });
+            }
+        }
+
+        function focusStone(id) {
+            stonesGroup.children.forEach(m => {
+                const isTarget = m.userData.id === id;
+                const targetInt = isTarget ? 5.0 : 0.8;
+                const targetColor = isTarget ? new THREE.Color(CONFIG.colors.highlight) : new THREE.Color(CONFIG.colors.inactiveStone);
+                
+                if(m.material.emissiveIntensity !== targetInt) {
+                    new TWEEN.Tween(m.material).to({ emissiveIntensity: targetInt }, 400).start();
+                    new TWEEN.Tween(m.material.emissive).to({ r: targetColor.r, g: targetColor.g, b: targetColor.b }, 400).start();
+                }
+                
+                const lbl = document.getElementById(`label-${m.userData.id}`);
+                if(lbl) {
+                    if(isTarget) {
+                        lbl.classList.add('visible'); lbl.classList.add('label-active');
+                    } else {
+                        lbl.classList.remove('visible'); lbl.classList.remove('label-active');
+                    }
+                }
+            });
+
+            if (cameraLocked) {
+                const d = POSITIONS[id];
+                const vec = new THREE.Vector3(...d.pos);
+                const zOffset = d.pos[2] < -0.1 ? -3.0 : 3.0; 
+                
+                const time = clock.getElapsedTime();
+                const driftX = Math.sin(time * 0.5) * 0.2;
+                const driftY = Math.cos(time * 0.4) * 0.1;
+
+                const camDest = new THREE.Vector3(d.pos[0] * 0.8 + driftX, d.pos[1] + 0.3 + driftY, d.pos[2] + zOffset);
+                if(currentTempoKey === 'Fast') {
+                     camDest.set(Math.sin(time)*3, d.pos[1], Math.cos(time)*3);
+                }
+                new TWEEN.Tween(camera.position).to(camDest, 1200).easing(TWEEN.Easing.Cubic.Out).start();
+                new TWEEN.Tween(controls.target).to(vec, 1200).easing(TWEEN.Easing.Cubic.Out).start();
+            }
+        }
+
+        function updateBreathingGuide(id, interval) {
+            const stone = stonesGroup.children.find(m => m.userData.id === id);
+            if(!stone) return;
+            
+            let ring = ringGroup.getObjectByName('guideRing');
+            if(!ring) {
+                const geo = new THREE.RingGeometry(0.06, 0.07, 32);
+                const mat = new THREE.MeshBasicMaterial({ color: CONFIG.colors.highlight, transparent: true, opacity: 0.8, side: THREE.DoubleSide });
+                ring = new THREE.Mesh(geo, mat);
+                ring.name = 'guideRing';
+                ringGroup.add(ring);
+            }
+            ring.position.copy(stone.position);
+            ring.lookAt(camera.position);
+            
+            const elapsed = clock.getElapsedTime() - lastTapTime;
+            const progress = elapsed / interval;
+            const scale = 1.0 + (1.0 - progress) * 1.5;
+            ring.scale.set(scale, scale, 1);
+            ring.material.opacity = Math.max(0, 1 - progress); 
+            ring.visible = progress < 1.05;
+        }
+
+        function performAction(id, type, interval, countVal) {
+            const stone = stonesGroup.children.find(m => m.userData.id === id);
+            if (!stone) return;
+            const pos = stone.position.clone();
+            const duration = interval * 1000;
+            const freq = POSITIONS[id].pitch || 440;
+
+            if (type.includes('slide')) SoundManager.playSlide(interval);
+            else SoundManager.playTap(freq);
+
+            new TWEEN.Tween(stone.material).to({ emissiveIntensity: 15.0 }, 100).yoyo(true).repeat(1).start();
+
+            // Holo Counter Update
+            const counterEl = document.getElementById(`count-${id}`);
+            if(counterEl) {
+                counterEl.textContent = countVal;
+                counterEl.classList.remove('visible');
+                void counterEl.offsetWidth; // trigger reflow
+                counterEl.classList.add('visible');
+            }
+
+            if (magneticField) {
+                magneticField.children.forEach(child => {
+                    new TWEEN.Tween(child.material).to({ opacity: 0.1 }, 100).yoyo(true).repeat(1).start();
+                });
+            }
+
+            const shock = new THREE.Mesh(
+                new THREE.RingGeometry(0.01, 0.05, 32),
+                new THREE.MeshBasicMaterial({ color: CONFIG.colors.highlight, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+            );
+            shock.position.copy(pos);
+            shock.lookAt(camera.position);
+            particlesGroup.add(shock);
+            new TWEEN.Tween(shock.scale).to({x:12, y:12}, 600).easing(TWEEN.Easing.Cubic.Out).start();
+            new TWEEN.Tween(shock.material).to({opacity:0}, 600).onComplete(()=>particlesGroup.remove(shock)).start();
+
+            if (type.includes('slide')) {
+                const trailGeo = new THREE.SphereGeometry(0.02);
+                const trailMat = new THREE.MeshBasicMaterial({ color: CONFIG.colors.trail });
+                const orb = new THREE.Mesh(trailGeo, trailMat);
+                orb.position.copy(pos);
+                scene.add(orb);
+                
+                if(type === 'slide_spine') {
+                     const cPos = POSITIONS['cervical'].pos;
+                     const lPos = POSITIONS['lumbar'].pos;
+                     const t1 = new TWEEN.Tween(orb.position).to({y: cPos[1]}, duration*0.25);
+                     const t2 = new TWEEN.Tween(orb.position).to({y: lPos[1]}, duration*0.5);
+                     const t3 = new TWEEN.Tween(orb.position).to({y: pos.y}, duration*0.25).onComplete(()=>scene.remove(orb));
+                     t1.chain(t2); t2.chain(t3); t1.start();
+                } else {
+                    new TWEEN.Tween(orb.position).to({ y: pos.y - 0.4 }, duration).onComplete(()=>scene.remove(orb)).start();
+                }
+            }
+        }
+
+        function pulseOverlay() {
+            const vig = document.getElementById('pulse-overlay');
+            vig.classList.add('pulse-hit');
+            setTimeout(() => vig.classList.remove('pulse-hit'), 150);
+        }
+
+        function resetView() {
+            cameraLocked = false; controls.autoRotate = true;
+            new TWEEN.Tween(camera.position).to({ x: 0, y: 0.5, z: 4.5 }, 1500).easing(TWEEN.Easing.Exponential.Out).start();
+            stonesGroup.children.forEach(m => new TWEEN.Tween(m.material).to({ emissiveIntensity: 0.8 }, 500).start());
+            document.querySelectorAll('.floating-label').forEach(el => {
+                el.classList.remove('visible');
+                el.classList.remove('label-active');
+            });
+            document.querySelectorAll('.holo-counter').forEach(el => { el.style.opacity = 0; });
+            document.getElementById('lines-svg').innerHTML = ''; 
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+            TWEEN.update(time);
+            
+            if (cameraLocked && currentTempoKey !== 'Fast') {
+                const time = clock.getElapsedTime();
+                camera.position.y += Math.sin(time) * 0.0005;
+                camera.position.x += Math.cos(time * 0.8) * 0.0005;
+            }
+            controls.update();
+            
+            const svg = document.getElementById('lines-svg');
+            svg.innerHTML = ''; 
+            
+            stonesGroup.children.forEach(stone => {
+                const label = document.getElementById(`label-${stone.userData.id}`);
+                const counter = document.getElementById(`count-${stone.userData.id}`);
+                
+                // Project position for both label and counter
+                const v = stone.position.clone().project(camera);
+                const x = (v.x * .5 + .5) * window.innerWidth;
+                const y = (-(v.y * .5) + .5) * window.innerHeight;
+
+                if (label && label.classList.contains('visible')) {
+                    if (v.z > 1) {
+                        label.style.display = 'none';
+                    } else {
+                        label.style.display = 'block';
+                        const labelX = x + 40;
+                        const labelY = y - 40;
+                        label.style.transform = `translate(${labelX}px, ${labelY}px)`;
+                        
+                        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                        line.setAttribute('x1', x); line.setAttribute('y1', y);
+                        line.setAttribute('x2', labelX); line.setAttribute('y2', labelY + 12);
+                        line.setAttribute('stroke', CONFIG.colors.lineColor);
+                        line.setAttribute('stroke-width', '1');
+                        line.setAttribute('opacity', '0.8');
+                        svg.appendChild(line);
+                        
+                        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                        dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('r', '2');
+                        dot.setAttribute('fill', CONFIG.colors.lineColor);
+                        svg.appendChild(dot);
+                    }
+                }
+                
+                // Update Counter Position
+                if(counter && counter.classList.contains('visible')) {
+                     counter.style.transform = `translate(${x}px, ${y - 60}px)`; // Float above stone
+                }
+            });
+            composer.render();
+        }
+
+        window.onload = init;
+    </script>
+
+</body></html>
